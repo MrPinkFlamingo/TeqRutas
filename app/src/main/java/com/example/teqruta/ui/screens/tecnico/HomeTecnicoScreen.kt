@@ -56,6 +56,11 @@ fun HomeTecnicoScreen(
     val trasladoActivo = traslados.firstOrNull { it.estado == EstadoTraslado.EN_CURSO }
     val historial      = traslados.filter   { it.estado != EstadoTraslado.EN_CURSO }
 
+    // Sincronizar automáticamente con la API al abrir la pantalla
+    LaunchedEffect(Unit) {
+        viewModel.sincronizarConApi(tecnicoId = usuario.id, esJefe = false)
+    }
+
     // Snackbar para mensajes
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(mensaje) {

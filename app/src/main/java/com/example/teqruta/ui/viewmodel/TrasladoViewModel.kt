@@ -39,6 +39,13 @@ class TrasladoViewModel(application: Application) : AndroidViewModel(application
     private val destinoDao  = baseDeDatos.destinoDao()
     private val vehiculoDao = baseDeDatos.vehiculoDao()
 
+    init {
+        // Al iniciar el ViewModel, intenta sincronizar los catálogos con la API REST
+        viewModelScope.launch {
+            repositorio.sincronizarCatalogos(destinoDao, vehiculoDao)
+        }
+    }
+
     // Estado global y notificaciones
     private val _mensaje = MutableStateFlow<String?>(null)
     val mensaje: StateFlow<String?> = _mensaje.asStateFlow()
@@ -211,6 +218,21 @@ class TrasladoViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repositorio.ajustarAKmOficial(trasladoId, kmOficial, comentario)
             _mensaje.value = "Ajustado a Km oficial"
+        }
+    }
+
+    fun sincronizarConApi(tecnicoId: Int? = null, esJefe: Boolean = false) {
+        viewModelScope.launch {
+            _cargando.value = true
+            try {
+                repositorio.sincronizarCatalogos(destinoDao, vehiculoDao)
+                repositorio.descargarTrasladosRemotos(tecnicoId, esJefe)
+                _mensaje.value = "Datos sincronizados con el servidor"
+            } catch (e: Exception) {
+                _mensaje.value = "Modo offline: sin conexión al servidor"
+            } finally {
+                _cargando.value = false
+            }
         }
     }
 

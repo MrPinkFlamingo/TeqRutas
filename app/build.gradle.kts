@@ -62,6 +62,12 @@ dependencies {
     // DataStore - persistir sesión y rol del usuario
     implementation(libs.androidx.datastore.preferences)
 
+    // Retrofit & OkHttp - Conexión con API REST (Docker)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.gson)
+    implementation(libs.okhttp)
+    implementation(libs.okhttp.logging)
+
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

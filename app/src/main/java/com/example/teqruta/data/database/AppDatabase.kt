@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.teqruta.data.model.*
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +28,7 @@ class Converters {
 // Base de datos principal Room
 @Database(
     entities  = [Usuario::class, Vehiculo::class, Destino::class, Traslado::class],
-    version   = 1,
+    version   = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -42,6 +43,13 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE usuarios SET correo = 'tecnico@teqmed.cl', contrasena = '1' WHERE rut = '12345678-9'")
+                db.execSQL("UPDATE usuarios SET correo = 'jefe@teqmed.cl', contrasena = '1' WHERE rut = '98765432-1'")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -49,6 +57,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "teqruta_database"
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .addCallback(DatabaseCallback())
                     .build()
                 INSTANCE = instance
@@ -82,11 +91,11 @@ private suspend fun poblarDatosDePrueba(db: AppDatabase) {
     // Usuarios de prueba
     usuarioDao.insertar(Usuario(
         rut = "12345678-9", nombre = "Juan", apellido = "Pérez",
-        correo = "tecnico@teqmed.cl", contrasena = "1234", rol = Rol.TECNICO
+        correo = "tecnico@teqmed.cl", contrasena = "1", rol = Rol.TECNICO
     ))
     usuarioDao.insertar(Usuario(
         rut = "98765432-1", nombre = "María", apellido = "González",
-        correo = "jefe@teqmed.cl", contrasena = "1234", rol = Rol.JEFE
+        correo = "jefe@teqmed.cl", contrasena = "1", rol = Rol.JEFE
     ))
 
 
@@ -99,6 +108,13 @@ private suspend fun poblarDatosDePrueba(db: AppDatabase) {
         patente = "WXYZ34", marca = "Chevrolet", modelo = "D-Max",
         anio = 2021, kmActual = 78500
     ))
+
+    vehiculoDao.insertar(Vehiculo(
+        patente = "WXYZ35", marca = "Simon", modelo = "Geymer",
+        anio = 2003, kmActual = 3000
+    ))
+
+
 
     // Destinos de prueba
     destinoDao.insertar(Destino(
@@ -115,5 +131,11 @@ private suspend fun poblarDatosDePrueba(db: AppDatabase) {
         nombre = "Hospital Regional de Concepción", direccion = "San Martín 1436",
         ciudad = "Concepción", kmOficial = 10.3,
         peajesDelTramo = ""
+    ))
+
+    destinoDao.insertar(Destino(
+        nombre = "Duoc", direccion = "Av. Juan Klein",
+        ciudad = "Concepcion", kmOficial = 50.0,
+        peajesDelTramo = "Peaje Autopista Concepción"
     ))
 }

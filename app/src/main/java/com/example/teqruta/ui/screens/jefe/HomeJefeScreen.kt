@@ -47,6 +47,11 @@ fun HomeJefeScreen(
     var pestanaSeleccionada by remember { mutableStateOf(0) }
     val titulosPestanas = listOf("Con Desviación", "Todos los Pendientes")
 
+    // Sincronizar automáticamente con la API al abrir la bandeja del jefe
+    LaunchedEffect(Unit) {
+        viewModel.sincronizarConApi(tecnicoId = null, esJefe = true)
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(

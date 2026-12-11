@@ -13,6 +13,9 @@ interface VehiculoDao {
     @Query("SELECT * FROM vehiculos ORDER BY patente ASC")
     fun getAll(): Flow<List<Vehiculo>>
 
+    @Query("SELECT * FROM vehiculos")
+    suspend fun getAllOnce(): List<Vehiculo>
+
     @Query("SELECT * FROM vehiculos WHERE id = :id")
     suspend fun getById(id: Int): Vehiculo?
 

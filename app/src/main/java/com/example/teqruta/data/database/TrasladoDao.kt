@@ -35,6 +35,9 @@ interface TrasladoDao {
     @Query("SELECT * FROM traslados ORDER BY fechaHoraSalida DESC")
     fun getAll(): Flow<List<Traslado>>
 
+    @Query("SELECT * FROM traslados")
+    suspend fun getAllOnce(): List<Traslado>
+
     @Query("SELECT * FROM traslados WHERE id = :id")
     suspend fun getById(id: Int): Traslado?
 

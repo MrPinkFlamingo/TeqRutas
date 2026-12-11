@@ -58,9 +58,15 @@ fun FinalizarTrasladoScreen(
 ) {
     val contexto = LocalContext.current
 
-    // Obtener el traslado desde la lista reactiva
+    // Obtener el traslado y catálogo de destinos desde la API/Room
     val traslados by viewModel.todosLosTraslados.collectAsState()
+    val destinos  by viewModel.destinos.collectAsState()
     val traslado  = traslados.firstOrNull { it.id == trasladoId }
+    val destino   = destinos.firstOrNull { it.id == traslado?.destinoId }
+
+    LaunchedEffect(Unit) {
+        viewModel.refrescarCatalogosSilencioso()
+    }
 
     val mensaje  by viewModel.mensaje.collectAsState()
     val cargando by viewModel.cargando.collectAsState()
@@ -117,9 +123,13 @@ fun FinalizarTrasladoScreen(
         }
     }
 
-    // Peajes del tramo (simulados del destino)
-    val peajesDelTramo = remember(traslado) {
-        listOf("Peaje Autopista Concepción", "Peaje Ruta 5 Sur", "Peaje Acceso Norte")
+    // Peajes del tramo obtenidos desde el destino sincronizado por la API
+    val peajesDelTramo = remember(destino) {
+        destino?.peajesDelTramo
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
     }
 
     val estadoSnackbar = remember { SnackbarHostState() }
@@ -179,7 +189,7 @@ fun FinalizarTrasladoScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Resumen del viaje", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AzulPrimario)
                     Spacer(modifier = Modifier.height(8.dp))
-                    FilaResumen("Destino ID:", traslado.destinoId.toString())
+                    FilaResumen("Destino:",    destino?.nombre ?: "Destino #${traslado.destinoId}")
                     FilaResumen("Km salida:",  "${traslado.kmSalida} km")
                     FilaResumen("Inicio:",     formatearFechaFin(traslado.fechaHoraSalida))
                     if (kmRecorridos > 0) {
@@ -372,7 +382,8 @@ fun FinalizarTrasladoScreen(
                         traslado       = traslado,
                         kmLlegada      = estadoFormulario.kmLlegadaTexto.toInt(),
                         peajesPagados  = peajesSeleccionados.toList(),
-                        justificacion  = justificacionCompleta
+                        justificacion  = justificacionCompleta,
+                        coordenadasGps = coordenadasGps
                     )
                 },
                 modifier = Modifier.fillMaxWidth().height(56.dp),

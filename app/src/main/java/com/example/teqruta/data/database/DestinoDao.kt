@@ -13,6 +13,9 @@ interface DestinoDao {
     @Query("SELECT * FROM destinos ORDER BY nombre ASC")
     fun getAll(): Flow<List<Destino>>
 
+    @Query("SELECT * FROM destinos")
+    suspend fun getAllOnce(): List<Destino>
+
     @Query("SELECT * FROM destinos WHERE id = :id")
     suspend fun getById(id: Int): Destino?
 

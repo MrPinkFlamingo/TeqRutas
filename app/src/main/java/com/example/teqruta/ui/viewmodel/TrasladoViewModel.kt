@@ -179,7 +179,8 @@ class TrasladoViewModel(application: Application) : AndroidViewModel(application
         traslado:      Traslado,
         kmLlegada:     Int,
         peajesPagados: List<String>,
-        justificacion: String
+        justificacion: String,
+        coordenadasGps: String? = null
     ) {
         viewModelScope.launch {
             _cargando.value = true
@@ -189,14 +190,17 @@ class TrasladoViewModel(application: Application) : AndroidViewModel(application
                     kmRecorridos   = kmRecorridos,
                     peajesPagados  = peajesPagados
                 )
-                repositorio.finalizarTraslado(traslado.copy(
-                    kmLlegada           = kmLlegada,
-                    peajesPagados       = peajesPagados.joinToString(","),
-                    justificacionDesvio = justificacion,
-                    costoTotal          = costoTotal,
-                    costoCombustible    = costoCombustible,
-                    costoPeajes         = costoPeajes
-                ))
+                repositorio.finalizarTraslado(
+                    traslado = traslado.copy(
+                        kmLlegada           = kmLlegada,
+                        peajesPagados       = peajesPagados.joinToString(","),
+                        justificacionDesvio = justificacion,
+                        costoTotal          = costoTotal,
+                        costoCombustible    = costoCombustible,
+                        costoPeajes         = costoPeajes
+                    ),
+                    coordenadasGps = coordenadasGps
+                )
                 _formFinalizarState.value = FormFinalizarState()
                 _mensaje.value = "Traslado finalizado exitosamente"
             } catch (e: Exception) {
@@ -221,15 +225,29 @@ class TrasladoViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun sincronizarConApi(tecnicoId: Int? = null, esJefe: Boolean = false) {
+    fun refrescarCatalogosSilencioso() {
+        viewModelScope.launch {
+            repositorio.sincronizarCatalogos(destinoDao, vehiculoDao)
+        }
+    }
+
+    fun sincronizarConApi(
+        tecnicoId: Int? = null,
+        esJefe: Boolean = false,
+        mostrarMensaje: Boolean = false
+    ) {
         viewModelScope.launch {
             _cargando.value = true
             try {
-                repositorio.sincronizarCatalogos(destinoDao, vehiculoDao)
-                repositorio.descargarTrasladosRemotos(tecnicoId, esJefe)
-                _mensaje.value = "Datos sincronizados con el servidor"
-            } catch (e: Exception) {
-                _mensaje.value = "Modo offline: sin conexión al servidor"
+                val catalogosOk = repositorio.sincronizarCatalogos(destinoDao, vehiculoDao)
+                val trasladosOk = repositorio.descargarTrasladosRemotos(tecnicoId, esJefe)
+                if (mostrarMensaje) {
+                    _mensaje.value = if (catalogosOk || trasladosOk) {
+                        "Datos sincronizados con el servidor"
+                    } else {
+                        "Modo offline: sin conexión al servidor"
+                    }
+                }
             } finally {
                 _cargando.value = false
             }

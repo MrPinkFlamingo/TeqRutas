@@ -41,6 +41,11 @@ fun NuevoTrasladoScreen(
     // Estado centralizado y validado en el ViewModel (MVVM)
     val estadoFormulario by viewModel.formNuevoState.collectAsState()
 
+    // Sincronizar catálogos desde la API cada vez que se abre el formulario
+    LaunchedEffect(Unit) {
+        viewModel.refrescarCatalogosSilencioso()
+    }
+
     var expandirDestino  by remember { mutableStateOf(false) }
     var expandirVehiculo by remember { mutableStateOf(false) }
 

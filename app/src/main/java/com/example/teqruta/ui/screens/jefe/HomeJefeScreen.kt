@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -43,9 +44,18 @@ fun HomeJefeScreen(
     val pendientesTodos by viewModel.pendientesValidacion.collectAsState()
     val pendientesDesviacion by viewModel.pendientesConDesviacion.collectAsState()
     val destinos by viewModel.destinos.collectAsState()
+    val mensaje by viewModel.mensaje.collectAsState()
 
     var pestanaSeleccionada by remember { mutableStateOf(0) }
     val titulosPestanas = listOf("Con Desviación", "Todos los Pendientes")
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(mensaje) {
+        mensaje?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.limpiarMensaje()
+        }
+    }
 
     // Sincronizar automáticamente con la API al abrir la bandeja del jefe
     LaunchedEffect(Unit) {
@@ -53,6 +63,7 @@ fun HomeJefeScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -63,7 +74,11 @@ fun HomeJefeScreen(
                 },
                 actions = {
                     BadgeConexion(estaOnline = estaOnline)
-                    Spacer(modifier = Modifier.width(8.dp))
+                    IconButton(onClick = {
+                        viewModel.sincronizarConApi(tecnicoId = null, esJefe = true, mostrarMensaje = true)
+                    }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Sincronizar")
+                    }
                     IconButton(onClick = onLogout) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Cerrar sesión")
                     }

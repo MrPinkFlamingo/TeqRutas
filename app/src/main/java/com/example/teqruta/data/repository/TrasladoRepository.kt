@@ -39,26 +39,40 @@ class TrasladoRepository(private val dao: TrasladoDao) {
     suspend fun getById(id: Int): Traslado? =
         dao.getById(id)
 
-    // Sincronización de Catálogos (Destinos y Vehículos)
-    suspend fun sincronizarCatalogos(destinoDao: DestinoDao, vehiculoDao: VehiculoDao) {
-        try {
-            // Descargar destinos de la API y actualizar Room
-            val respDestinos = apiService.getDestinosActivos()
+    /**
+     * Sincroniza catálogos completos (destinos y vehículos) desde la API REST hacia Room.
+     * Desactiva localmente registros que hayan sido eliminados o deshabilitados en el servidor
+     * sin violar restricciones de ForeignKey.
+     */
+    suspend fun sincronizarCatalogos(destinoDao: DestinoDao, vehiculoDao: VehiculoDao): Boolean {
+        return try {
+            var huboExito = false
+
+            val respDestinos = apiService.getTodosLosDestinos()
             if (respDestinos.isSuccessful && respDestinos.body() != null) {
-                respDestinos.body()!!.forEach { dto ->
-                    destinoDao.insertar(dto.toEntity())
-                }
+                val remotos = respDestinos.body()!!
+                val idsRemotos = remotos.map { it.id }.toSet()
+                remotos.forEach { destinoDao.insertar(it.toEntity()) }
+                destinoDao.getAllOnce()
+                    .filter { it.id !in idsRemotos && it.activo }
+                    .forEach { destinoDao.actualizar(it.copy(activo = false)) }
+                huboExito = true
             }
 
-            // Descargar vehículos de la API y actualizar Room
-            val respVehiculos = apiService.getVehiculosDisponibles()
+            val respVehiculos = apiService.getTodosLosVehiculos()
             if (respVehiculos.isSuccessful && respVehiculos.body() != null) {
-                respVehiculos.body()!!.forEach { dto ->
-                    vehiculoDao.insertar(dto.toEntity())
-                }
+                val remotos = respVehiculos.body()!!
+                val idsRemotos = remotos.map { it.id }.toSet()
+                remotos.forEach { vehiculoDao.insertar(it.toEntity()) }
+                vehiculoDao.getAllOnce()
+                    .filter { it.id !in idsRemotos && it.disponible }
+                    .forEach { vehiculoDao.actualizar(it.copy(disponible = false)) }
+                huboExito = true
             }
-        } catch (e: Exception) {
-            // Sin conexión o API apagada: la app sigue usando los datos guardados en Room
+
+            huboExito
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -66,13 +80,13 @@ class TrasladoRepository(private val dao: TrasladoDao) {
 
     /** Inicia un nuevo traslado — guarda en Room y envía a la API */
     suspend fun iniciarTraslado(traslado: Traslado): Long {
-        // 1. Guardar primero en Room
-        val localId = dao.insertar(traslado.copy(
-            estado     = EstadoTraslado.EN_CURSO,
-            estadoSync = EstadoSync.PENDIENTE_SYNC
-        )).toInt()
+        val localId = dao.insertar(
+            traslado.copy(
+                estado = EstadoTraslado.EN_CURSO,
+                estadoSync = EstadoSync.PENDIENTE_SYNC
+            )
+        ).toInt()
 
-        // 2. Intentar sincronizar con la API REST
         try {
             val req = IniciarTrasladoDto(
                 tecnicoId = traslado.tecnicoId,
@@ -92,7 +106,7 @@ class TrasladoRepository(private val dao: TrasladoDao) {
             } else if (resp.isSuccessful) {
                 dao.actualizarSync(localId, EstadoSync.SINCRONIZADO)
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Queda en PENDIENTE_SYNC para cuando regrese la conexión
         }
 
@@ -100,29 +114,30 @@ class TrasladoRepository(private val dao: TrasladoDao) {
     }
 
     /** Finaliza traslado: actualiza en Room y envía a la API */
-    suspend fun finalizarTraslado(traslado: Traslado) {
+    suspend fun finalizarTraslado(traslado: Traslado, coordenadasGps: String? = null) {
         val trasladoActualizado = traslado.copy(
-            estado          = EstadoTraslado.PENDIENTE,
-            estadoSync      = EstadoSync.PENDIENTE_SYNC,
+            estado = EstadoTraslado.PENDIENTE,
+            estadoSync = EstadoSync.PENDIENTE_SYNC,
             fechaHoraLlegada = System.currentTimeMillis()
         )
         dao.actualizar(trasladoActualizado)
 
-        // Sincronizar con la API
         try {
             val peajesLista = if (traslado.peajesPagados.isBlank()) emptyList() else traslado.peajesPagados.split(",")
             val req = FinalizarTrasladoDto(
                 kmLlegada = traslado.kmLlegada ?: traslado.kmSalida,
                 peajesPagados = peajesLista,
                 justificacionDesvio = traslado.justificacionDesvio,
-                coordenadasGps = null,
+                coordenadasGps = coordenadasGps,
                 fotoOdometroUrl = null
             )
             val resp = apiService.finalizarTraslado(traslado.id, req)
-            if (resp.isSuccessful) {
+            if (resp.isSuccessful && resp.body() != null) {
+                dao.insertar(resp.body()!!.toEntity())
+            } else if (resp.isSuccessful) {
                 dao.actualizarSync(traslado.id, EstadoSync.SINCRONIZADO)
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Queda guardado localmente en PENDIENTE_SYNC
         }
     }
@@ -130,19 +145,23 @@ class TrasladoRepository(private val dao: TrasladoDao) {
     /** Jefe aprueba el traslado tal como fue declarado */
     suspend fun aprobarTraslado(id: Int, comentario: String) {
         val traslado = dao.getById(id) ?: return
-        dao.actualizar(traslado.copy(
-            estado          = EstadoTraslado.APROBADO,
-            comentarioJefe  = comentario,
-            kmAprobados     = traslado.kmLlegada?.minus(traslado.kmSalida),
-            estadoSync      = EstadoSync.PENDIENTE_SYNC
-        ))
+        dao.actualizar(
+            traslado.copy(
+                estado = EstadoTraslado.APROBADO,
+                comentarioJefe = comentario,
+                kmAprobados = traslado.kmLlegada?.minus(traslado.kmSalida),
+                estadoSync = EstadoSync.PENDIENTE_SYNC
+            )
+        )
 
         try {
             val resp = apiService.aprobarTraslado(id, AprobarTrasladoDto(comentario))
-            if (resp.isSuccessful) {
+            if (resp.isSuccessful && resp.body() != null) {
+                dao.insertar(resp.body()!!.toEntity())
+            } else if (resp.isSuccessful) {
                 dao.actualizarSync(id, EstadoSync.SINCRONIZADO)
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Servidor offline
         }
     }
@@ -150,43 +169,56 @@ class TrasladoRepository(private val dao: TrasladoDao) {
     /** Jefe ajusta los km al oficial del tramo por desvío de ruta */
     suspend fun ajustarAKmOficial(id: Int, kmOficial: Int, comentario: String) {
         val traslado = dao.getById(id) ?: return
-        dao.actualizar(traslado.copy(
-            estado         = EstadoTraslado.AJUSTADO,
-            comentarioJefe = comentario,
-            kmAprobados    = kmOficial,
-            estadoSync     = EstadoSync.PENDIENTE_SYNC
-        ))
+        dao.actualizar(
+            traslado.copy(
+                estado = EstadoTraslado.AJUSTADO,
+                comentarioJefe = comentario,
+                kmAprobados = kmOficial,
+                estadoSync = EstadoSync.PENDIENTE_SYNC
+            )
+        )
 
         try {
             val resp = apiService.ajustarTraslado(id, AjustarTrasladoDto(kmOficial, comentario))
-            if (resp.isSuccessful) {
+            if (resp.isSuccessful && resp.body() != null) {
+                dao.insertar(resp.body()!!.toEntity())
+            } else if (resp.isSuccessful) {
                 dao.actualizarSync(id, EstadoSync.SINCRONIZADO)
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Servidor offline
         }
     }
 
     /** Sincroniza hacia la app los traslados remotos registrados en el servidor */
-    suspend fun descargarTrasladosRemotos(tecnicoId: Int? = null, esJefe: Boolean = false) {
-        try {
-            if (esJefe) {
-                val resp = apiService.getPendientesValidacion()
-                if (resp.isSuccessful && resp.body() != null) {
-                    resp.body()!!.forEach { dto ->
-                        dao.insertar(dto.toEntity())
-                    }
-                }
-            } else if (tecnicoId != null) {
-                val resp = apiService.getTrasladosTecnico(tecnicoId)
-                if (resp.isSuccessful && resp.body() != null) {
-                    resp.body()!!.forEach { dto ->
-                        dao.insertar(dto.toEntity())
-                    }
-                }
+    suspend fun descargarTrasladosRemotos(tecnicoId: Int? = null, esJefe: Boolean = false): Boolean {
+        return try {
+            val resp = when {
+                esJefe -> apiService.getTodosLosTraslados()
+                tecnicoId != null -> apiService.getTrasladosTecnico(tecnicoId)
+                else -> return false
             }
-        } catch (e: Exception) {
-            // Sin conexión
+
+            if (resp.isSuccessful && resp.body() != null) {
+                val remotos = resp.body()!!
+                val idsRemotos = remotos.map { it.id }.toSet()
+                remotos.forEach { dao.insertar(it.toEntity()) }
+
+                // Eliminar localmente traslados previamente sincronizados que ya no existen en el servidor
+                dao.getAllOnce()
+                    .filter { local ->
+                        val perteneceAlAmbito = esJefe || local.tecnicoId == tecnicoId
+                        perteneceAlAmbito &&
+                            local.estadoSync == EstadoSync.SINCRONIZADO &&
+                            local.id !in idsRemotos
+                    }
+                    .forEach { dao.eliminar(it) }
+                true
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -204,8 +236,8 @@ class TrasladoRepository(private val dao: TrasladoDao) {
         costoPorPeaje: Double = 2200.0
     ): Triple<Double, Double, Double> {
         val combustible = kmRecorridos * tarifaCombustiblePorKm
-        val peajes      = peajesPagados.size * costoPorPeaje
-        val total       = combustible + peajes
+        val peajes = peajesPagados.size * costoPorPeaje
+        val total = combustible + peajes
         return Triple(total, combustible, peajes)
     }
 }

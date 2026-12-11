@@ -16,8 +16,14 @@ interface TeqRutaApiService {
     suspend fun getUsuarios(): Response<List<UsuarioDto>>
 
     // Catálogos
+    @GET("vehiculos")
+    suspend fun getTodosLosVehiculos(): Response<List<VehiculoDto>>
+
     @GET("vehiculos/disponibles")
     suspend fun getVehiculosDisponibles(): Response<List<VehiculoDto>>
+
+    @GET("destinos")
+    suspend fun getTodosLosDestinos(): Response<List<DestinoDto>>
 
     @GET("destinos/activos")
     suspend fun getDestinosActivos(): Response<List<DestinoDto>>

@@ -28,6 +28,7 @@ class TrasladoUnitTest {
             override fun getPendientesValidacion(): Flow<List<Traslado>> = emptyFlow()
             override fun getPendientesConDesviacion(): Flow<List<Traslado>> = emptyFlow()
             override fun getAll(): Flow<List<Traslado>> = emptyFlow()
+            override suspend fun getAllOnce(): List<Traslado> = emptyList()
             override suspend fun getById(id: Int): Traslado? = null
             override suspend fun getPendientesSync(): List<Traslado> = emptyList()
             override suspend fun insertar(traslado: Traslado): Long = 1L

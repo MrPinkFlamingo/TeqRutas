@@ -20,8 +20,21 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        val storePath = providers.gradleProperty("TEQRUTA_KEYSTORE_PATH").orNull
+        if (storePath != null) {
+            create("release") {
+                storeFile = file(storePath)
+                storePassword = providers.gradleProperty("TEQRUTA_STORE_PASSWORD").orNull
+                keyAlias = providers.gradleProperty("TEQRUTA_KEY_ALIAS").orNull
+                keyPassword = providers.gradleProperty("TEQRUTA_KEY_PASSWORD").orNull
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")

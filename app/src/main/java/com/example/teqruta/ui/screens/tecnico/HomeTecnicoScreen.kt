@@ -50,6 +50,7 @@ fun HomeTecnicoScreen(
 ) {
     val trasladosFlow = remember(usuario.id) { viewModel.trasladosDeTecnico(usuario.id) }
     val traslados by trasladosFlow.collectAsState()
+    val destinos  by viewModel.destinos.collectAsState()
     val mensaje   by viewModel.mensaje.collectAsState()
 
     // Separar activo del historial
@@ -82,7 +83,11 @@ fun HomeTecnicoScreen(
                 },
                 actions = {
                     BadgeConexion(estaOnline = estaOnline)
-                    Spacer(modifier = Modifier.width(8.dp))
+                    IconButton(onClick = {
+                        viewModel.sincronizarConApi(tecnicoId = usuario.id, esJefe = false, mostrarMensaje = true)
+                    }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Sincronizar")
+                    }
                     IconButton(onClick = onLogout) {
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Cerrar sesión")
                     }
@@ -115,8 +120,11 @@ fun HomeTecnicoScreen(
             // Traslado en curso
             if (trasladoActivo != null) {
                 item {
+                    val nombreDestinoActivo = destinos.firstOrNull { it.id == trasladoActivo.destinoId }?.nombre
+                        ?: "Destino #${trasladoActivo.destinoId}"
                     TarjetaTrasladoActivo(
                         traslado        = trasladoActivo,
+                        destinoNombre   = nombreDestinoActivo,
                         onFinalizar     = { onFinalizarTraslado(trasladoActivo.id) }
                     )
                 }
@@ -143,7 +151,9 @@ fun HomeTecnicoScreen(
                 }
             } else {
                 items(historial, key = { it.id }) { traslado ->
-                    TarjetaTrasladoHistorial(traslado = traslado)
+                    val nombreDestino = destinos.firstOrNull { it.id == traslado.destinoId }?.nombre
+                        ?: "Destino #${traslado.destinoId}"
+                    TarjetaTrasladoHistorial(traslado = traslado, destinoNombre = nombreDestino)
                 }
             }
         }
@@ -152,7 +162,11 @@ fun HomeTecnicoScreen(
 
 /** Tarjeta destacada para el traslado actualmente EN CURSO */
 @Composable
-fun TarjetaTrasladoActivo(traslado: Traslado, onFinalizar: () -> Unit) {
+fun TarjetaTrasladoActivo(
+    traslado: Traslado,
+    destinoNombre: String,
+    onFinalizar: () -> Unit
+) {
     // Animación de pulso continuo para viaje activo (IE 2.2.2)
     val transicionInfinita = rememberInfiniteTransition(label = "pulsoEnCurso")
     val alfaPulsante by transicionInfinita.animateFloat(
@@ -187,7 +201,7 @@ fun TarjetaTrasladoActivo(traslado: Traslado, onFinalizar: () -> Unit) {
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Text("Destino ID: ${traslado.destinoId}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(destinoNombre, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text("Km salida: ${traslado.kmSalida}", style = MaterialTheme.typography.bodyMedium, color = GrisMedio)
             Text(
                 text  = "Inicio: ${formatearFecha(traslado.fechaHoraSalida)}",
@@ -211,7 +225,7 @@ fun TarjetaTrasladoActivo(traslado: Traslado, onFinalizar: () -> Unit) {
 
 /** Tarjeta del historial con íconos de sincronización y estado de validación */
 @Composable
-fun TarjetaTrasladoHistorial(traslado: Traslado) {
+fun TarjetaTrasladoHistorial(traslado: Traslado, destinoNombre: String) {
     val (colorEstado, iconoEstado, textoEstado) = when (traslado.estado) {
         EstadoTraslado.APROBADO  -> Triple(VerdeSincronizado, Icons.Default.CheckCircle,  "Aprobado")
         EstadoTraslado.AJUSTADO  -> Triple(AmarilloAlerta,   Icons.Default.Warning,       "Ajustado")
@@ -237,7 +251,7 @@ fun TarjetaTrasladoHistorial(traslado: Traslado) {
             Icon(iconoEstado, contentDescription = null, tint = colorEstado, modifier = Modifier.size(28.dp))
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("Destino ID: ${traslado.destinoId}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(destinoNombre, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(formatearFecha(traslado.fechaHoraSalida), style = MaterialTheme.typography.bodyMedium, color = GrisMedio)
                 if (traslado.kmLlegada != null) {
                     Text("${traslado.kmLlegada - traslado.kmSalida} km recorridos", style = MaterialTheme.typography.bodyMedium)

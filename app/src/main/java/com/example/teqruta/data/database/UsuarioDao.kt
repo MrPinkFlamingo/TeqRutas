@@ -17,7 +17,7 @@ interface UsuarioDao {
     @Query("SELECT * FROM usuarios WHERE (rut = :credencial OR correo = :credencial) AND contrasena = :contrasena AND activo = 1 LIMIT 1")
     suspend fun login(credencial: String, contrasena: String): Usuario?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertar(usuario: Usuario)
 
     @Update

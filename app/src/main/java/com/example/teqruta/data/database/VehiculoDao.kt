@@ -19,7 +19,7 @@ interface VehiculoDao {
     @Query("SELECT * FROM vehiculos WHERE id = :id")
     suspend fun getById(id: Int): Vehiculo?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertar(vehiculo: Vehiculo)
 
     @Update

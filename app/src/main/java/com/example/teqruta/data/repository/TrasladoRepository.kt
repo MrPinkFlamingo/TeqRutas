@@ -2,6 +2,7 @@ package com.example.teqruta.data.repository
 
 import com.example.teqruta.data.database.DestinoDao
 import com.example.teqruta.data.database.TrasladoDao
+import com.example.teqruta.data.database.UsuarioDao
 import com.example.teqruta.data.database.VehiculoDao
 import com.example.teqruta.data.model.EstadoSync
 import com.example.teqruta.data.model.EstadoTraslado
@@ -40,14 +41,30 @@ class TrasladoRepository(private val dao: TrasladoDao) {
         dao.getById(id)
 
     /**
-     * Sincroniza catálogos completos (destinos y vehículos) desde la API REST hacia Room.
-     * Desactiva localmente registros que hayan sido eliminados o deshabilitados en el servidor
-     * sin violar restricciones de ForeignKey.
+     * Sincroniza catálogos completos (usuarios, destinos y vehículos) desde la API REST hacia Room.
+     * Usa @Upsert en los DAOs para no violar restricciones de ForeignKey.RESTRICT.
      */
-    suspend fun sincronizarCatalogos(destinoDao: DestinoDao, vehiculoDao: VehiculoDao): Boolean {
-        return try {
-            var huboExito = false
+    suspend fun sincronizarCatalogos(
+        destinoDao: DestinoDao,
+        vehiculoDao: VehiculoDao,
+        usuarioDao: UsuarioDao? = null
+    ): Boolean {
+        var huboExito = false
 
+        if (usuarioDao != null) {
+            try {
+                val respUsuarios = apiService.getUsuarios()
+                if (respUsuarios.isSuccessful && respUsuarios.body() != null) {
+                    respUsuarios.body()!!.forEach { dto ->
+                        val claveLocal = usuarioDao.getById(dto.id)?.contrasena ?: "1"
+                        usuarioDao.insertar(dto.toEntity(contrasena = claveLocal))
+                    }
+                    huboExito = true
+                }
+            } catch (_: Exception) { }
+        }
+
+        try {
             val respDestinos = apiService.getTodosLosDestinos()
             if (respDestinos.isSuccessful && respDestinos.body() != null) {
                 val remotos = respDestinos.body()!!
@@ -58,7 +75,9 @@ class TrasladoRepository(private val dao: TrasladoDao) {
                     .forEach { destinoDao.actualizar(it.copy(activo = false)) }
                 huboExito = true
             }
+        } catch (_: Exception) { }
 
+        try {
             val respVehiculos = apiService.getTodosLosVehiculos()
             if (respVehiculos.isSuccessful && respVehiculos.body() != null) {
                 val remotos = respVehiculos.body()!!
@@ -69,11 +88,9 @@ class TrasladoRepository(private val dao: TrasladoDao) {
                     .forEach { vehiculoDao.actualizar(it.copy(disponible = false)) }
                 huboExito = true
             }
+        } catch (_: Exception) { }
 
-            huboExito
-        } catch (_: Exception) {
-            false
-        }
+        return huboExito
     }
 
     // Escritura de datos con sincronización a la API

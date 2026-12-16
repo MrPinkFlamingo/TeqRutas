@@ -38,11 +38,12 @@ class TrasladoViewModel(application: Application) : AndroidViewModel(application
     private val repositorio = TrasladoRepository(baseDeDatos.trasladoDao())
     private val destinoDao  = baseDeDatos.destinoDao()
     private val vehiculoDao = baseDeDatos.vehiculoDao()
+    private val usuarioDao  = baseDeDatos.usuarioDao()
 
     init {
         // Al iniciar el ViewModel, intenta sincronizar los catálogos con la API REST
         viewModelScope.launch {
-            repositorio.sincronizarCatalogos(destinoDao, vehiculoDao)
+            repositorio.sincronizarCatalogos(destinoDao, vehiculoDao, usuarioDao)
         }
     }
 
@@ -227,7 +228,7 @@ class TrasladoViewModel(application: Application) : AndroidViewModel(application
 
     fun refrescarCatalogosSilencioso() {
         viewModelScope.launch {
-            repositorio.sincronizarCatalogos(destinoDao, vehiculoDao)
+            repositorio.sincronizarCatalogos(destinoDao, vehiculoDao, usuarioDao)
         }
     }
 
@@ -239,7 +240,7 @@ class TrasladoViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             _cargando.value = true
             try {
-                val catalogosOk = repositorio.sincronizarCatalogos(destinoDao, vehiculoDao)
+                val catalogosOk = repositorio.sincronizarCatalogos(destinoDao, vehiculoDao, usuarioDao)
                 val trasladosOk = repositorio.descargarTrasladosRemotos(tecnicoId, esJefe)
                 if (mostrarMensaje) {
                     _mensaje.value = if (catalogosOk || trasladosOk) {

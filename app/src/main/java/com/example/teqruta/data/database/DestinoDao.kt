@@ -19,7 +19,7 @@ interface DestinoDao {
     @Query("SELECT * FROM destinos WHERE id = :id")
     suspend fun getById(id: Int): Destino?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertar(destino: Destino)
 
     @Update
